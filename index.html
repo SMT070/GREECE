@@ -898,6 +898,8 @@ const AS=X(O('as','car',NN,NN,NN,dens([ATH,[38.0150,23.8650],...AO],110)),{osrm:
  EA=X(O('ea','car',NN,NN,NN,dens([ERE,[38.3930,23.8250],[38.3925,23.8550],AMA],40)),{osrm:[ERE,AMA],fms:3500}),
  FE=X(O('fe','boat',NN,NN,NN,FERRY),{fms:4200});
 FA.push(AS,AC,CA,EA);
+const combo=parts=>({k:'combo',i:parts[0].i,parts,fms:parts.reduce((s,p)=>s+(p.fms||4000),0),get rp(){return Promise.all(parts.map(p=>p.rp||0))}}),
+ AE=combo([AS,FE]),AC2=combo([AC,CA]),AAE=combo([AS,FE,EA]);
 let hwRes;const hwReady=new Promise(r=>hwRes=r);
 const OVP=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
 let live=null,lsat=false,lbase,lref,lmode=null,lln=null,ph=0,tok=0,pt=0,route=null,veh=null,cas=null,pg=null,hwG=null,hwOn=true,hwLoaded=false,hwEls=null,ereP=null,filming=false,fTok=0,curCap=null,curPts=null,curTowns=false;const lmine=[],trail=[],RC={};let SPEED=.85;
@@ -956,7 +958,13 @@ async function run(o,opt){opt=opt||{};const my=++tok;if(!live)return;
   trail.splice(0).forEach(l=>live.removeLayer(l));
   if(o.i==='plane')PH[0].opts.forEach(x=>{if(x!==o&&x.pa)trail.push(L.polyline(x.pa,{color:'#111',weight:3,opacity:.45,dashArray:'2 9',lineCap:'round',interactive:false}).addTo(live))})}
  if(o.rp){await Promise.race([o.rp,sleep(4000)]);if(my!==tok)return}
- const pa=o.pa,c=cum(pa),N=pa.length-1,ms=(opt.ms||o.ms||({plane:6500,boat:4500}[o.i]||6000))*SPEED;
+ let pa=o.pa,segs=null;
+ if(o.parts){pa=[];segs=[];let tt=0;const tot=o.parts.reduce((s,p)=>s+(p.fms||4000),0);o.parts.forEach(p=>{segs.push({i0:pa.length,ic:p.i,t0:tt/tot,t1:(tt+(p.fms||4000))/tot});tt+=(p.fms||4000);p.pa.forEach(x=>pa.push(x))})}
+ const c=cum(pa),N=pa.length-1,ms=(opt.ms||o.ms||({plane:6500,boat:4500}[o.i]||6000))*SPEED;
+ let curJ=0;
+ const cf=k=>{let j=segs.findIndex(s=>k<=s.t1);if(j<0)j=segs.length-1;const s=segs[j],u=Math.min(1,Math.max(0,(k-s.t0)/(s.t1-s.t0))),d0=c[s.i0],d1=j+1<segs.length?c[segs[j+1].i0]:c[N];
+  if(j!==curJ){curJ=j;veh&&veh.setIcon(L.divIcon({className:'veh',html:`<div class="vi">${ic(s.ic,22)}</div>`,iconSize:[42,42],iconAnchor:[21,21]}))}
+  return (d0+ease(u)*(d1-d0))/c[N]};
  cas=L.polyline([pa[0]],{color:'#fff',weight:9,opacity:.95,lineCap:'round',lineJoin:'round',interactive:false}).addTo(live);
  route=L.polyline([pa[0]],Object.assign({color:'#111',weight:4.5,lineCap:'round',lineJoin:'round',interactive:false},o.i==='boat'?{dashArray:'1 11'}:{})).addTo(live);
  veh=L.marker(pa[0],{icon:L.divIcon({className:'veh',html:`<div class="vi">${ic(o.i,22)}</div>`,iconSize:[42,42],iconAnchor:[21,21]}),interactive:false,zIndexOffset:6000}).addTo(live);
@@ -964,7 +972,7 @@ async function run(o,opt){opt=opt||{};const my=++tok;if(!live)return;
    if(ph===0&&PH[0].opts.includes(o)){$('pExtra').innerHTML=extraHTML(o.st?o:PH[0]);counters($('pExtra'))}
   $('pInfo').style.display='block';$('pInfo').innerHTML=`<small>${T(o.l)}</small><h3>${T(o.t)}</h3><p>${T(o.c)}${o.n?'<br>'+T(o.n):''}</p>`}
  return new Promise(res=>{const t0=performance.now();const f=ts=>{if(my!==tok)return res();
-  const k=Math.min(Math.max((ts-t0)/ms,0),1),q=at(pa,c,ease(k)),sl=pa.slice(0,q.i+1);sl.push(q.pt);
+  const k=Math.min(Math.max((ts-t0)/ms,0),1),q=at(pa,c,segs?cf(k):ease(k)),sl=pa.slice(0,q.i+1);sl.push(q.pt);
   cas.setLatLngs(sl);route.setLatLngs(sl);veh.setLatLng(q.pt);
    if(opt.follow){const f=opt.follow;live.setView(live.unproject(live.project(q.pt,f.z).add([0,f.off||0]),f.z),f.z,{animate:false})}
   if(o.i==='plane'){const d=veh._icon&&veh._icon.firstChild;if(d)d.style.transform=`rotate(${brg(pa[q.i],pa[Math.min(N,q.i+1)])}deg)`}
@@ -1016,13 +1024,13 @@ function showCap(c){curCap=c;const e=$('cine');e.innerHTML=capHTML(c);e.classLis
 function hideCap(){$('cine').classList.remove('on');curCap=null}
 function refreshCap(){if(curCap)$('cine').innerHTML=capHTML(curCap);if(curPts&&live)setPins(curPts)}
 const scenes=()=>[
- {full:1,sat:false,cam:{b:[[33.5,21],[40.5,36.5]]},camMs:3,hold:2200,
+ {full:1,sat:false,cam:{b:[[33.5,21],[40.5,36.5]]},camMs:2.4,hold:1600,
   cap:{n:['A short film','סרט קצר'],t:['Israel to Evia','מישראל לאוויה'],d:[['Door to door, step by step','מדלת לדלת, צעד אחר צעד']]}},
- {sat:false,pts:PH[0].pts,cam:{b:PH[0].b},camMs:2.6,route:OPT(0,'f'),ms:8000,hold:700,
+ {sat:false,pts:PH[0].pts,cam:{b:PH[0].b},camMs:2,route:OPT(0,'f'),ms:4200,hold:400,
    cap:{n:['01 · By air, option A','01 · בטיסה, אפשרות א׳'],t:['Tel Aviv → Athens','תל אביב → אתונה'],d:[['Direct flight, about 2 hours','טיסה ישירה, כ־2 שעות'],['Many airlines, low fares all year','הרבה חברות תעופה, מחירים נמוכים כל השנה']]}},
-  {sat:false,pts:PH[0].pts,cam:{b:PH[0].b},camMs:1.2,route:OPT(0,'h'),ms:7500,hold:900,
+  {sat:false,pts:PH[0].pts,cam:{b:PH[0].b},camMs:1,route:OPT(0,'h'),ms:3800,hold:500,
    cap:{n:['01 · By air, option B','01 · בטיסה, אפשרות ב׳'],t:['Haifa → Athens','חיפה → אתונה'],d:[['Direct flight, about 3 hours','טיסה ישירה, כ־3 שעות'],['Air Haifa, from northern Israel','אייר חיפה, מצפון ישראל']]}},
-  {sat:false,pts:PH[1].pts,cam:{b:PH[1].b},camMs:2.8,route:OPT(1,'m'),ms:6500,hold:900,
+  {sat:false,pts:PH[1].pts,cam:{b:PH[1].b},camMs:2.2,route:OPT(1,'m'),ms:4800,hold:600,
   cap:{n:['02 · Into the city','02 · אל העיר'],t:['Airport → Athens centre','שדה התעופה → מרכז אתונה'],d:[['Metro line 3, about 40 min, €9–10','מטרו קו 3, כ־40 דק׳, €9–10'],['Taxi €40 fixed by day, or a rental car','מונית במחיר קבוע €40 ביום, או רכב שכור']]}},
  {sat:false,hw:1,towns:1,clr:1,pts:[PH[1].pts[0]],cam:{b:[ATH,OROT,ORO]},fol:{at:ATH,z:11,off:60},camMs:2.2,routes:[AS],hold:700,
    cap:{n:['03 · By car','03 · ברכב'],t:['Airport → Skala Oropou','שדה התעופה → סקאלה אורופו'],d:[['About 50 minutes by car from the airport','כ־50 דקות נסיעה ברכב מהשדה'],['The ferry port to Evia','נמל המעבורת לאוויה']]}},
@@ -1030,13 +1038,13 @@ const scenes=()=>[
    cap:{n:['04 · By car','04 · ברכב'],t:['Airport → Chalkida','שדה התעופה → חלקיס'],d:[['Over the bridge, no ferry needed','מעל הגשר, בלי מעבורת'],['The island’s capital','בירת האי']]}},
  {sat:true,towns:1,clr:1,pts:PH[5].pts,cam:{c:CHA,m:7500},camMs:2.6,hold:3800,
    cap:{n:['04 · Arrival','04 · הגעה'],t:['Chalkida','חלקיס'],d:[['Shops, hospital and services','חנויות, בית חולים ושירותים'],['Two bridges to the mainland','שני גשרים ליבשת']]}},
- {sat:false,hw:1,towns:1,clr:1,pts:[PH[1].pts[0]],cam:{b:[ATH,ERE]},fol:{at:ATH,z:11.5,off:60},camMs:2.2,routes:[AS,FE],hold:700,
+ {sat:false,hw:1,towns:1,clr:1,pts:[PH[1].pts[0]],cam:{b:[ATH,ERE]},fol:{at:ATH,z:11.5,off:60},camMs:2.2,routes:[AE],hold:700,
    cap:{n:['05 · By car and ferry','05 · ברכב ובמעבורת'],t:['Airport → Eretria','שדה התעופה → ארטריה'],d:[['Drive to Skala Oropou, then the ferry','נוסעים לסקאלה אורופו ואז במעבורת'],['The ferry takes about 25 minutes','המעבורת לוקחת כ־25 דקות']]}},
  {sat:true,towns:1,clr:1,pts:PH[4].pts,cam:{c:ERE,m:6500},camMs:2.8,hold:3800,
    cap:{n:['05 · Arrival','05 · הגעה'],t:['Eretria','ארטריה'],d:[['Seaside town with a promenade and marina','עיירת חוף עם טיילת ומרינה'],['Ancient history on your doorstep','היסטוריה עתיקה ממש ליד הבית']]}},
- {sat:false,hw:1,towns:1,clr:1,pts:[PH[1].pts[0]],cam:{b:[ATH,CHA,AMA]},fol:{at:ATH,z:11,off:60},camMs:2.2,routes:[AC,CA],hold:700,
+ {sat:false,hw:1,towns:1,clr:1,pts:[PH[1].pts[0]],cam:{b:[ATH,CHA,AMA]},fol:{at:ATH,z:11,off:60},camMs:2.2,routes:[AC2],hold:700,
    cap:{n:['06 · By car','06 · ברכב'],t:['Airport → Amarynthos','שדה התעופה → אמרינתוס'],d:[['Over the Chalkida bridge, then the coast road','מעל גשר חלקיס ואז בכביש החוף'],['No ferry needed','בלי מעבורת']]}},
- {sat:false,hw:1,towns:1,clr:1,pts:[PH[1].pts[0]],cam:{b:[ATH,AMA]},fol:{at:ATH,z:11.5,off:60},camMs:2.2,routes:[AS,FE,EA],hold:700,
+ {sat:false,hw:1,towns:1,clr:1,pts:[PH[1].pts[0]],cam:{b:[ATH,AMA]},fol:{at:ATH,z:11.5,off:60},camMs:2.2,routes:[AAE],hold:700,
    cap:{n:['07 · By car, ferry and car','07 · ברכב, במעבורת וברכב'],t:['Airport → Amarynthos','שדה התעופה → אמרינתוס'],d:[['Drive to Skala Oropou, ferry to Eretria','נוסעים לסקאלה אורופו, מעבורת לארטריה'],['Then about 9 km by car to Amarynthos','ואז כ־9 ק״מ ברכב לאמרינתוס']]}},
  {sat:true,towns:1,clr:1,pts:[[['Amarynthos','אמרינתוס'],AMA]],cam:{c:AMA,m:6000},camMs:2.8,hold:3800,
    cap:{n:['07 · Arrival','07 · הגעה'],t:['Amarynthos','אמרינתוס'],d:[['A quiet seaside village east of Eretria','כפר חוף שקט ממזרח לארטריה'],['Promenade, beach and a small harbour','טיילת, חוף ונמל קטן']]}},
